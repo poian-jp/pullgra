@@ -1,7 +1,36 @@
 import { useState } from "react";
-import reactLogo from "./assets/react.svg";
 import { invoke } from "@tauri-apps/api/core";
 import "./App.css";
+import {
+  AppBar,
+  Badge,
+  Box,
+  Button,
+  Chip,
+  Divider,
+  Drawer,
+  IconButton,
+  LinearProgress,
+  List,
+  ListItem,
+  ListItemButton,
+  ListItemIcon,
+  ListItemText,
+  ListSubheader,
+  Stack,
+  Tab,
+  Tabs,
+  TextField,
+  Toolbar,
+  Tooltip,
+  Typography,
+} from "@mui/material";
+import WindowHeaderControlls from "./components/common/WindowHeaderControlls";
+import SettingsIcon from "@mui/icons-material/Settings";
+import RefreshIcon from "@mui/icons-material/Refresh";
+import GitHubIcon from "@mui/icons-material/GitHub";
+import StarBorderIcon from "@mui/icons-material/StarBorder";
+import StarIcon from "@mui/icons-material/Star";
 
 function App() {
   const [greetMsg, setGreetMsg] = useState("");
@@ -12,39 +41,145 @@ function App() {
     setGreetMsg(await invoke("greet", { name }));
   }
 
+  const drawerWidth = 240;
+
   return (
-    <main className="container">
-      <h1>Welcome to Tauri + React</h1>
+    <Box sx={{ display: "flex", minHeight: "100vh" }}>
+      <AppBar
+        data-tauri-drag-region="deep"
+        position="fixed"
+        sx={{
+          zIndex: (theme) => theme.zIndex.drawer + 1,
+          borderBottom: (theme) => `1px solid ${theme.palette.divider}`,
+        }}
+        style={{
+          userSelect: 'none',
+          WebkitUserSelect: 'none',
+          cursor: 'default',
+        }}
+        color="default"
+        elevation={0}
+      >
 
-      <div className="row">
-        <a href="https://vite.dev" target="_blank">
-          <img src="/vite.svg" className="logo vite" alt="Vite logo" />
-        </a>
-        <a href="https://tauri.app" target="_blank">
-          <img src="/tauri.svg" className="logo tauri" alt="Tauri logo" />
-        </a>
-        <a href="https://react.dev" target="_blank">
-          <img src={reactLogo} className="logo react" alt="React logo" />
-        </a>
-      </div>
-      <p>Click on the Tauri, Vite, and React logos to learn more.</p>
-
-      <form
-        className="row"
-        onSubmit={(e) => {
-          e.preventDefault();
-          greet();
+<LinearProgress sx={{ height: 3 }} color="inherit" />
+        <Toolbar sx={{
+          paddingLeft: "8px !important",
+          paddingRight: "8px !important",
+        }}>
+          <Box sx={{ flex: 1, display: 'flex', alignItems: 'center' }}>
+            <Tooltip title="最新の情報を取得" sx={{ mr: 1 }}>
+              <IconButton>
+                <RefreshIcon />
+              </IconButton>
+            </Tooltip>
+            <img src="/pullgra-logo.webp" height={24} />
+          </Box>
+          <div>
+            <Tabs value={"my"}>
+              <Tab value="my" label="自分のプルリク" />
+              <Tab value="requests" label="レビュー依頼" />
+            </Tabs>
+          </div>
+          <Box sx={{ flex: 1, display: 'flex', justifyContent: 'flex-end', alignItems: 'center' }}>
+            <Tooltip title="設定">
+              <IconButton>
+                <SettingsIcon />
+              </IconButton>
+            </Tooltip>
+            <WindowHeaderControlls />
+          </Box>
+        </Toolbar>
+      </AppBar>
+      <Drawer
+        variant="permanent"
+        sx={{
+          width: drawerWidth,
+          flexShrink: 0,
+          '& .MuiDrawer-paper': { width: drawerWidth, boxSizing: 'border-box' },
         }}
       >
-        <input
-          id="greet-input"
-          onChange={(e) => setName(e.currentTarget.value)}
-          placeholder="Enter a name..."
-        />
-        <button type="submit">Greet</button>
-      </form>
-      <p>{greetMsg}</p>
-    </main>
+        <Toolbar />
+        <List
+          disablePadding
+          dense
+          subheader={
+            <ListSubheader>
+              <strong>お気に入り</strong>
+            </ListSubheader>
+          }>
+          <ListItem disablePadding secondaryAction={
+            <IconButton>
+              <StarIcon color="warning" />
+            </IconButton>
+          }>
+            <ListItemButton>
+              <ListItemIcon>
+                <GitHubIcon />
+              </ListItemIcon>
+              <ListItemText primary="team/repo1" />
+            </ListItemButton>
+          </ListItem>
+        </List>
+        <List
+          disablePadding
+          dense
+          subheader={
+            <ListSubheader>
+              <strong>一覧</strong>
+            </ListSubheader>
+          }
+        >
+          <ListItem disablePadding secondaryAction={
+            <IconButton>
+              <StarIcon color="warning" />
+            </IconButton>
+          }>
+            <ListItemButton>
+              <ListItemIcon>
+                <Badge color="primary" badgeContent={10}>
+                  <GitHubIcon />
+                </Badge>
+              </ListItemIcon>
+              <ListItemText primary="team/repo1" />
+            </ListItemButton>
+          </ListItem>
+          <ListItem disablePadding secondaryAction={
+            <IconButton>
+              <StarBorderIcon />
+            </IconButton>
+          }>
+            <ListItemButton>
+              <ListItemIcon>
+                <GitHubIcon />
+              </ListItemIcon>
+              <ListItemText primary="team/repo2" />
+            </ListItemButton>
+          </ListItem>
+        </List>
+      </Drawer>
+      <Box component="main" sx={{ flexGrow: 1, p: 3 }}>
+        <Toolbar />
+        <Stack
+          component="form"
+          spacing={2}
+          sx={{ maxWidth: 360 }}
+          onSubmit={(event) => {
+            event.preventDefault();
+            greet();
+          }}
+        >
+          <TextField
+            label="Name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
+          <Button type="submit" variant="contained">
+            Greet
+          </Button>
+          <Typography>{greetMsg}</Typography>
+        </Stack>
+      </Box>
+    </Box>
   );
 }
 
