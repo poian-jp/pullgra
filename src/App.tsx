@@ -50,7 +50,8 @@ function App() {
         position="fixed"
         sx={{
           zIndex: (theme) => theme.zIndex.drawer + 1,
-          borderBottom: (theme) => `1px solid ${theme.palette.divider}`,
+          color: '#fff',
+          background: 'linear-gradient(to right, #1683f7, #14b4a9) !important',
         }}
         style={{
           userSelect: 'none',
@@ -61,26 +62,38 @@ function App() {
         elevation={0}
       >
 
-<LinearProgress sx={{ height: 3 }} color="inherit" />
+        <LinearProgress sx={{ height: 3 }} color="inherit" />
         <Toolbar sx={{
           paddingLeft: "8px !important",
           paddingRight: "8px !important",
+          color: "inherit",
+          "& .MuiIconButton-root": { color: "inherit" },
+          "& .MuiSvgIcon-root": { color: "inherit" },
+          "& .MuiTab-root": { color: "inherit", opacity: 0.7 },
+          "& .MuiTab-root.Mui-selected": { color: "inherit", opacity: 1 },
+          "& .MuiTabs-indicator": { backgroundColor: "#fff" },
+          "& .MuiTypography-root": { color: "inherit" },
         }}>
-          <Box sx={{ flex: 1, display: 'flex', alignItems: 'center' }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', flexGrow: 1 }}>
             <Tooltip title="最新の情報を取得" sx={{ mr: 1 }}>
               <IconButton>
                 <RefreshIcon />
               </IconButton>
             </Tooltip>
-            <img src="/pullgra-logo.webp" height={24} />
-          </Box>
-          <div>
             <Tabs value={"my"}>
               <Tab value="my" label="自分のプルリク" />
               <Tab value="requests" label="レビュー依頼" />
             </Tabs>
-          </div>
-          <Box sx={{ flex: 1, display: 'flex', justifyContent: 'flex-end', alignItems: 'center' }}>
+          </Box>
+          <Box sx={{ display: 'flex', alignItems: 'center' }}>
+            <Box sx={{ display: 'flex', alignItems: 'end', flexDirection: 'column' }}>
+              <img src="/pullgra-logo-white.webp" height={16} />
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                <GitHubIcon sx={{ fontSize: 14 }} />
+                <Typography variant="body2">test-user</Typography>
+              </Box>
+            </Box>
+            <Divider orientation="vertical" flexItem sx={{ mx: 1 }} />
             <Tooltip title="設定">
               <IconButton>
                 <SettingsIcon />
