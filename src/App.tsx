@@ -6,7 +6,9 @@ import {
   Badge,
   Box,
   Button,
-  Chip,
+  Dialog,
+  DialogContent,
+  DialogTitle,
   Divider,
   Drawer,
   IconButton,
@@ -31,10 +33,17 @@ import RefreshIcon from "@mui/icons-material/Refresh";
 import GitHubIcon from "@mui/icons-material/GitHub";
 import StarBorderIcon from "@mui/icons-material/StarBorder";
 import StarIcon from "@mui/icons-material/Star";
+import { useVault } from "./hooks/useVault";
+import VaultSetupDialog from "./modals/VaultSetupDialog";
+import VaultUnlockDialog from "./modals/VaultUnlockDialog";
+import AccountSettingsDialog from "./modals/AccountSettingsDialog";
 
 function App() {
   const [greetMsg, setGreetMsg] = useState("");
   const [name, setName] = useState("");
+  const { status, loadError, githubLogin, settingsOpen, setSettingsOpen, refresh } = useVault();
+  const setupOpen = status !== null && !status.initialized && loadError.length === 0;
+  const unlockOpen = status !== null && status.initialized && !status.unlocked && loadError.length === 0;
 
   async function greet() {
     // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
@@ -88,14 +97,19 @@ function App() {
           <Box sx={{ display: 'flex', alignItems: 'center' }}>
             <Box sx={{ display: 'flex', alignItems: 'end', flexDirection: 'column' }}>
               <img src="/pullgra-logo-white.webp" height={16} />
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                <GitHubIcon sx={{ fontSize: 14 }} />
-                <Typography variant="body2">test-user</Typography>
-              </Box>
+              {githubLogin ? (
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                  <GitHubIcon sx={{ fontSize: 14 }} />
+                  <Typography variant="body2">{githubLogin}</Typography>
+                </Box>
+              ) : null}
             </Box>
             <Divider orientation="vertical" flexItem sx={{ mx: 1 }} />
             <Tooltip title="設定">
-              <IconButton>
+              <IconButton
+                disabled={!status?.unlocked}
+                onClick={() => setSettingsOpen(true)}
+              >
                 <SettingsIcon />
               </IconButton>
             </Tooltip>
@@ -192,6 +206,28 @@ function App() {
           <Typography>{greetMsg}</Typography>
         </Stack>
       </Box>
+      <VaultSetupDialog open={setupOpen} onCompleted={() => void refresh()} />
+      <VaultUnlockDialog open={unlockOpen} onUnlocked={() => void refresh()} />
+      <AccountSettingsDialog
+        open={settingsOpen}
+        login={githubLogin ?? ""}
+        onClose={() => setSettingsOpen(false)}
+        onChanged={() => void refresh()}
+        onLocked={() => {
+          setSettingsOpen(false);
+          void refresh();
+        }}
+        onDeleted={() => {
+          setSettingsOpen(false);
+          void refresh();
+        }}
+      />
+      <Dialog open={loadError.length > 0} onClose={() => undefined}>
+        <DialogTitle>起動できません</DialogTitle>
+        <DialogContent>
+          <Typography variant="body2">{loadError}</Typography>
+        </DialogContent>
+      </Dialog>
     </Box>
   );
 }
