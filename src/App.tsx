@@ -28,6 +28,7 @@ import {
   Typography,
 } from "@mui/material";
 import WindowHeaderControlls from "./components/common/WindowHeaderControlls";
+import WindowDragOverlay from "./components/common/WindowDragOverlay";
 import SettingsIcon from "@mui/icons-material/Settings";
 import RefreshIcon from "@mui/icons-material/Refresh";
 import GitHubIcon from "@mui/icons-material/GitHub";
@@ -42,6 +43,7 @@ function App() {
   const [greetMsg, setGreetMsg] = useState("");
   const [name, setName] = useState("");
   const { status, loadError, githubLogin, settingsOpen, setSettingsOpen, refresh } = useVault();
+  const [appBar, setAppBar] = useState<HTMLElement | null>(null);
   const setupOpen = status !== null && !status.initialized && loadError.length === 0;
   const unlockOpen = status !== null && status.initialized && !status.unlocked && loadError.length === 0;
 
@@ -54,7 +56,9 @@ function App() {
 
   return (
     <Box sx={{ display: "flex", minHeight: "100vh" }}>
+      <WindowDragOverlay target={appBar} />
       <AppBar
+        ref={setAppBar}
         data-tauri-drag-region="deep"
         position="fixed"
         sx={{
