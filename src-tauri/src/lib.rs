@@ -5,6 +5,7 @@ mod error;
 mod infrastructure;
 mod state;
 
+use commands::pull_requests::{list_authored_pull_requests, list_review_pull_requests};
 use commands::vault::{
     delete_account, save_account, vault_lock, vault_setup, vault_status, vault_unlock,
 };
@@ -29,6 +30,8 @@ pub fn run() {
             vault_lock,
             save_account,
             delete_account,
+            list_authored_pull_requests,
+            list_review_pull_requests,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
