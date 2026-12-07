@@ -1,4 +1,15 @@
-// Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
+mod application;
+mod commands;
+mod domain;
+mod error;
+mod infrastructure;
+mod state;
+
+use commands::vault::{
+    delete_account, save_account, vault_lock, vault_setup, vault_status, vault_unlock,
+};
+use state::AppState;
+
 #[tauri::command]
 fn greet(name: &str) -> String {
     format!("Hello, {}! You've been greeted from Rust!", name)
@@ -8,7 +19,17 @@ fn greet(name: &str) -> String {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![greet])
+        .plugin(tauri_plugin_store::Builder::default().build())
+        .manage(AppState::new())
+        .invoke_handler(tauri::generate_handler![
+            greet,
+            vault_status,
+            vault_setup,
+            vault_unlock,
+            vault_lock,
+            save_account,
+            delete_account,
+        ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
