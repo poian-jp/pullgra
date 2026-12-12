@@ -30,6 +30,7 @@ base64 = "0.22"
 thiserror = "2"
 tokio = { version = "1", features = ["sync"] }
 zeroize = { version = "1", features = ["derive"] }
+fix-path-env = { git = "https://github.com/tauri-apps/fix-path-env-rs" }
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
