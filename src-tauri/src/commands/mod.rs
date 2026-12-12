@@ -1,23 +1,15 @@
+pub mod github_cli;
 pub mod pull_requests;
-pub mod vault;
 
-use zeroize::Zeroize;
+use crate::error::{AppError, CommandError};
 
-/// Owns a secret string and zeroizes it on drop.
-pub struct Secret(String);
-
-impl Secret {
-    pub fn new(value: String) -> Self {
-        Self(value)
-    }
-
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
-}
-
-impl Drop for Secret {
-    fn drop(&mut self) {
-        self.0.zeroize();
-    }
+pub(crate) async fn run_blocking<T, F>(function: F) -> Result<T, CommandError>
+where
+    T: Send + 'static,
+    F: FnOnce() -> Result<T, AppError> + Send + 'static,
+{
+    tauri::async_runtime::spawn_blocking(function)
+        .await
+        .map_err(|_| AppError::GithubRequestFailed)?
+        .map_err(CommandError::from)
 }

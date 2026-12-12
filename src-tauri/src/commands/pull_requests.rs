@@ -1,45 +1,34 @@
-use tauri::{AppHandle, State};
-use zeroize::Zeroizing;
+use tauri::AppHandle;
 
-use crate::application::pull_requests::access_token;
-use crate::domain::{ProviderKind, PullRequest, VaultStore};
+use crate::domain::{ProviderKind, PullRequest};
 use crate::error::{AppError, CommandError};
 use crate::infrastructure::github;
-use crate::infrastructure::tauri_store::TauriVaultStore;
-use crate::state::AppState;
+use crate::infrastructure::tauri_store::TauriStore;
+
+use super::run_blocking;
 
 #[tauri::command]
 pub async fn list_authored_pull_requests(
     app: AppHandle,
-    state: State<'_, AppState>,
     provider: ProviderKind,
 ) -> Result<Vec<PullRequest>, CommandError> {
-    let token = load_token(&app, &state, provider).await?;
-    github::list_authored_pull_requests(&state.http, &token)
-        .await
-        .map_err(CommandError::from)
+    ensure_github(&app, provider)?;
+    run_blocking(github::list_authored_pull_requests).await
 }
 
 #[tauri::command]
 pub async fn list_review_pull_requests(
     app: AppHandle,
-    state: State<'_, AppState>,
     provider: ProviderKind,
 ) -> Result<Vec<PullRequest>, CommandError> {
-    let token = load_token(&app, &state, provider).await?;
-    github::list_review_pull_requests(&state.http, &token)
-        .await
-        .map_err(CommandError::from)
+    ensure_github(&app, provider)?;
+    run_blocking(github::list_review_pull_requests).await
 }
 
-async fn load_token(
-    app: &AppHandle,
-    state: &AppState,
-    provider: ProviderKind,
-) -> Result<Zeroizing<String>, CommandError> {
-    let _mutation = state.mutation.lock().await;
-    let store = TauriVaultStore::open(app)?;
-    let document = store.load()?.ok_or(AppError::VaultNotInitialized)?;
-    let session = state.lock_session();
-    access_token(&document, session.as_ref(), provider).map_err(CommandError::from)
+fn ensure_github(app: &AppHandle, provider: ProviderKind) -> Result<(), CommandError> {
+    if provider != ProviderKind::Github {
+        return Err(AppError::ProviderNotImplemented.into());
+    }
+    TauriStore::open(app)?.require_gh_consent()?;
+    Ok(())
 }

@@ -1,15 +1,10 @@
-mod application;
 mod commands;
 mod domain;
 mod error;
 mod infrastructure;
-mod state;
 
+use commands::github_cli::{accept_gh_consent, gh_consent_status, github_login};
 use commands::pull_requests::{list_authored_pull_requests, list_review_pull_requests};
-use commands::vault::{
-    delete_account, save_account, vault_lock, vault_setup, vault_status, vault_unlock,
-};
-use state::AppState;
 
 #[tauri::command]
 fn greet(name: &str) -> String {
@@ -21,15 +16,11 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_store::Builder::default().build())
-        .manage(AppState::new())
         .invoke_handler(tauri::generate_handler![
             greet,
-            vault_status,
-            vault_setup,
-            vault_unlock,
-            vault_lock,
-            save_account,
-            delete_account,
+            gh_consent_status,
+            accept_gh_consent,
+            github_login,
             list_authored_pull_requests,
             list_review_pull_requests,
         ])

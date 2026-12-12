@@ -6,9 +6,3 @@ pub enum ProviderKind {
     Github,
     Gitlab,
 }
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct AccountSummary {
-    pub provider: ProviderKind,
-    pub login: String,
-}

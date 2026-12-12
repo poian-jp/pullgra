@@ -1,13 +1,13 @@
 use std::collections::HashSet;
+use std::io::Write;
+use std::process::{Command, Stdio};
 
-use reqwest::StatusCode;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::domain::PullRequest;
 use crate::error::AppError;
 
-const GITHUB_GRAPHQL: &str = "https://api.github.com/graphql";
 const AUTHORED_SEARCH: &str = "is:open is:pr author:@me";
 /// `reviewed-by` does not include a pending review request, so the review list is the union of both searches.
 const REVIEW_REQUESTED_SEARCH: &str = "is:open is:pr review-requested:@me";
@@ -48,8 +48,8 @@ query($searchQuery: String!, $cursor: String) {
 }
 "#;
 
-pub async fn verify_token(http: &reqwest::Client, token: &str) -> Result<String, AppError> {
-    let data = graphql(http, token, VIEWER_QUERY, json!({})).await?;
+pub fn viewer_login() -> Result<String, AppError> {
+    let data = graphql(VIEWER_QUERY, json!({}))?;
     data.get("viewer")
         .and_then(|viewer| viewer.get("login"))
         .and_then(|login| login.as_str())
@@ -58,42 +58,29 @@ pub async fn verify_token(http: &reqwest::Client, token: &str) -> Result<String,
         .ok_or(AppError::GithubRequestFailed)
 }
 
-pub async fn list_authored_pull_requests(
-    http: &reqwest::Client,
-    token: &str,
-) -> Result<Vec<PullRequest>, AppError> {
-    search_all(http, token, AUTHORED_SEARCH).await
+pub fn list_authored_pull_requests() -> Result<Vec<PullRequest>, AppError> {
+    search_all(AUTHORED_SEARCH)
 }
 
-pub async fn list_review_pull_requests(
-    http: &reqwest::Client,
-    token: &str,
-) -> Result<Vec<PullRequest>, AppError> {
-    let requested = search_all(http, token, REVIEW_REQUESTED_SEARCH).await?;
-    let reviewed = search_all(http, token, REVIEWED_BY_SEARCH).await?;
+pub fn list_review_pull_requests() -> Result<Vec<PullRequest>, AppError> {
+    let requested = search_all(REVIEW_REQUESTED_SEARCH)?;
+    let reviewed = search_all(REVIEWED_BY_SEARCH)?;
     Ok(merge_pull_requests(requested, reviewed))
 }
 
-async fn search_all(
-    http: &reqwest::Client,
-    token: &str,
-    query: &str,
-) -> Result<Vec<PullRequest>, AppError> {
+fn search_all(query: &str) -> Result<Vec<PullRequest>, AppError> {
     let mut cursor: Option<String> = None;
     let mut seen_cursors = HashSet::new();
     let mut pull_requests = Vec::new();
 
     for _ in 0..MAX_PAGES {
         let data = graphql(
-            http,
-            token,
             SEARCH_QUERY,
             json!({
                 "searchQuery": query,
                 "cursor": cursor,
             }),
-        )
-        .await?;
+        )?;
         let page = parse_search_data(&data)?;
         pull_requests.extend(page.pull_requests);
         if !page.has_next_page {
@@ -112,52 +99,72 @@ async fn search_all(
     Err(AppError::GithubRequestFailed)
 }
 
-#[derive(serde::Serialize)]
-struct GraphQlBody<'a> {
-    query: &'a str,
-    variables: Value,
+fn graphql(query: &str, variables: Value) -> Result<Value, AppError> {
+    let payload = serde_json::to_vec(&json!({
+        "query": query,
+        "variables": variables,
+    }))
+    .map_err(|_| AppError::GithubRequestFailed)?;
+
+    let mut child = Command::new("gh")
+        .args(["api", "graphql", "--input", "-"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|error| spawn_error(&error))?;
+
+    if let Some(mut stdin) = child.stdin.take() {
+        let _ = stdin.write_all(&payload);
+    }
+
+    let output = child
+        .wait_with_output()
+        .map_err(|_| AppError::GithubRequestFailed)?;
+    interpret_gh_output(output.status.success(), &output.stdout, &output.stderr)
 }
 
-async fn graphql(
-    http: &reqwest::Client,
-    token: &str,
-    query: &str,
-    variables: Value,
-) -> Result<Value, AppError> {
-    let response = http
-        .post(GITHUB_GRAPHQL)
-        .bearer_auth(token)
-        .header(reqwest::header::ACCEPT, "application/json")
-        .json(&GraphQlBody { query, variables })
-        .send()
-        .await
-        .map_err(|_| AppError::GithubRequestFailed)?;
+fn spawn_error(error: &std::io::Error) -> AppError {
+    if error.kind() == std::io::ErrorKind::NotFound {
+        AppError::GhNotInstalled
+    } else {
+        AppError::GithubRequestFailed
+    }
+}
 
-    if response.status() == StatusCode::UNAUTHORIZED {
-        return Err(AppError::GithubUnauthorized);
+fn interpret_gh_output(success: bool, stdout: &[u8], stderr: &[u8]) -> Result<Value, AppError> {
+    let stderr_text = String::from_utf8_lossy(stderr);
+    if let Ok(body) = serde_json::from_slice::<Value>(stdout) {
+        if unauthenticated(&body) {
+            return Err(AppError::GhNotLoggedIn);
+        }
+        if body
+            .get("errors")
+            .and_then(Value::as_array)
+            .is_some_and(|errors| !errors.is_empty())
+        {
+            return Err(AppError::GithubRequestFailed);
+        }
+        if success {
+            return body
+                .get("data")
+                .filter(|data| !data.is_null())
+                .cloned()
+                .ok_or(AppError::GithubRequestFailed);
+        }
     }
-    if !response.status().is_success() {
-        return Err(AppError::GithubRequestFailed);
+    if !success && not_logged_in(&stderr_text) {
+        return Err(AppError::GhNotLoggedIn);
     }
+    Err(AppError::GithubRequestFailed)
+}
 
-    let body: Value = response
-        .json()
-        .await
-        .map_err(|_| AppError::GithubRequestFailed)?;
-    if unauthenticated(&body) {
-        return Err(AppError::GithubUnauthorized);
-    }
-    if body
-        .get("errors")
-        .and_then(Value::as_array)
-        .is_some_and(|errors| !errors.is_empty())
-    {
-        return Err(AppError::GithubRequestFailed);
-    }
-    body.get("data")
-        .filter(|data| !data.is_null())
-        .cloned()
-        .ok_or(AppError::GithubRequestFailed)
+fn not_logged_in(stderr: &str) -> bool {
+    let text = stderr.to_ascii_lowercase();
+    text.contains("gh auth login")
+        || text.contains("not logged")
+        || text.contains("no oauth token")
+        || text.contains("missing required token")
 }
 
 fn unauthenticated(body: &Value) -> bool {
@@ -466,5 +473,32 @@ mod tests {
         assert_eq!(merged.len(), 2);
         assert_eq!(merged[0].title, "requested");
         assert_eq!(merged[1].number, 2);
+    }
+
+    #[test]
+    fn missing_gh_is_not_installed() {
+        let error = std::io::Error::new(std::io::ErrorKind::NotFound, "gh");
+        assert_eq!(spawn_error(&error), AppError::GhNotInstalled);
+    }
+
+    #[test]
+    fn not_logged_in_stderr_is_classified() {
+        let stderr = b"You are not logged into any GitHub hosts. To log in, run: gh auth login";
+        let error = interpret_gh_output(false, b"", stderr).unwrap_err();
+        assert_eq!(error, AppError::GhNotLoggedIn);
+    }
+
+    #[test]
+    fn unauthenticated_graphql_error_is_not_logged_in() {
+        let stdout = br#"{"errors":[{"type":"UNAUTHENTICATED","message":"requires auth"}]}"#;
+        let error = interpret_gh_output(false, stdout, b"").unwrap_err();
+        assert_eq!(error, AppError::GhNotLoggedIn);
+    }
+
+    #[test]
+    fn successful_data_is_returned() {
+        let stdout = br#"{"data":{"viewer":{"login":"octocat"}}}"#;
+        let data = interpret_gh_output(true, stdout, b"").unwrap();
+        assert_eq!(data["viewer"]["login"], "octocat");
     }
 }
