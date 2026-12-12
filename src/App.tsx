@@ -6,8 +6,9 @@ import {
   Badge,
   Box,
   Button,
-  Chip,
-  Divider,
+  Dialog,
+  DialogContent,
+  DialogTitle,
   Drawer,
   IconButton,
   LinearProgress,
@@ -16,7 +17,7 @@ import {
   ListItemButton,
   ListItemIcon,
   ListItemText,
-  ListSubheader,
+  Snackbar,
   Stack,
   Tab,
   Tabs,
@@ -26,26 +27,60 @@ import {
   Typography,
 } from "@mui/material";
 import WindowHeaderControlls from "./components/common/WindowHeaderControlls";
-import SettingsIcon from "@mui/icons-material/Settings";
+import WindowDragOverlay from "./components/common/WindowDragOverlay";
 import RefreshIcon from "@mui/icons-material/Refresh";
 import GitHubIcon from "@mui/icons-material/GitHub";
-import StarBorderIcon from "@mui/icons-material/StarBorder";
-import StarIcon from "@mui/icons-material/Star";
+import { useGitHubCli, type GitHubCliPhase } from "./hooks/useGitHubCli";
+import GitHubCliDialog, { type GitHubCliDialogPhase } from "./modals/GitHubCliDialog";
+import { AccountCircle } from "@mui/icons-material";
+import UserSettingsPopover from "./components/settings/UserSettingsPopover";
+
+function cliDialogPhase(phase: GitHubCliPhase): GitHubCliDialogPhase {
+  if (phase === "missing" || phase === "logged_out") {
+    return phase;
+  }
+  return "consent";
+}
 
 function App() {
   const [greetMsg, setGreetMsg] = useState("");
   const [name, setName] = useState("");
+  const { phase, login, loadError, accept, retry } = useGitHubCli();
+  const [appBar, setAppBar] = useState<HTMLElement | null>(null);
+  const [snackbarLogin, setSnackbarLogin] = useState("");
+  const cliDialogOpen = phase === "consent" || phase === "missing" || phase === "logged_out";
+  const [userSettingsPopoverAnchorEl, setUserSettingsPopoverAnchorEl] = useState<HTMLElement | null>(null);
+  const [completeSetupSnackbarOpen, setCompleteSetupSnackbarOpen] = useState(false);
+
+  const userSettingsPopoverOpen = Boolean(userSettingsPopoverAnchorEl);
+  const handleUserSettingsPopoverOpen = (event: React.MouseEvent<HTMLElement>) => {
+    setUserSettingsPopoverAnchorEl(event.currentTarget);
+  };
+  const handleUserSettingsPopoverClose = () => {
+    setUserSettingsPopoverAnchorEl(null);
+  };
 
   async function greet() {
     // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
     setGreetMsg(await invoke("greet", { name }));
   }
 
+  async function completeGhCli(action: () => Promise<string | undefined>) {
+    const next = await action();
+    if (next) {
+      setSnackbarLogin(next);
+      setCompleteSetupSnackbarOpen(true);
+    }
+    return next;
+  }
+
   const drawerWidth = 240;
 
   return (
     <Box sx={{ display: "flex", minHeight: "100vh" }}>
+      <WindowDragOverlay target={appBar} />
       <AppBar
+        ref={setAppBar}
         data-tauri-drag-region="deep"
         position="fixed"
         sx={{
@@ -86,19 +121,23 @@ function App() {
             </Tabs>
           </Box>
           <Box sx={{ display: 'flex', alignItems: 'center' }}>
-            <Box sx={{ display: 'flex', alignItems: 'end', flexDirection: 'column' }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', mr: 1 }}>
               <img src="/pullgra-logo-white.webp" height={16} />
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                <GitHubIcon sx={{ fontSize: 14 }} />
-                <Typography variant="body2">test-user</Typography>
-              </Box>
             </Box>
-            <Divider orientation="vertical" flexItem sx={{ mx: 1 }} />
-            <Tooltip title="設定">
-              <IconButton>
-                <SettingsIcon />
+            <Tooltip title="ユーザー">
+              <IconButton
+                disabled={!login}
+                onClick={handleUserSettingsPopoverOpen}
+              >
+                <AccountCircle />
               </IconButton>
             </Tooltip>
+            <UserSettingsPopover
+              open={userSettingsPopoverOpen}
+              onClose={handleUserSettingsPopoverClose}
+              anchorEl={userSettingsPopoverAnchorEl}
+              githubLogin={login}
+            />
             <WindowHeaderControlls />
           </Box>
         </Toolbar>
@@ -113,40 +152,10 @@ function App() {
       >
         <Toolbar />
         <List
-          disablePadding
+          sx={{ mt: 1}}
           dense
-          subheader={
-            <ListSubheader>
-              <strong>お気に入り</strong>
-            </ListSubheader>
-          }>
-          <ListItem disablePadding secondaryAction={
-            <IconButton>
-              <StarIcon color="warning" />
-            </IconButton>
-          }>
-            <ListItemButton>
-              <ListItemIcon>
-                <GitHubIcon />
-              </ListItemIcon>
-              <ListItemText primary="team/repo1" />
-            </ListItemButton>
-          </ListItem>
-        </List>
-        <List
-          disablePadding
-          dense
-          subheader={
-            <ListSubheader>
-              <strong>一覧</strong>
-            </ListSubheader>
-          }
         >
-          <ListItem disablePadding secondaryAction={
-            <IconButton>
-              <StarIcon color="warning" />
-            </IconButton>
-          }>
+          <ListItem disablePadding>
             <ListItemButton>
               <ListItemIcon>
                 <Badge color="primary" badgeContent={10}>
@@ -156,11 +165,7 @@ function App() {
               <ListItemText primary="team/repo1" />
             </ListItemButton>
           </ListItem>
-          <ListItem disablePadding secondaryAction={
-            <IconButton>
-              <StarBorderIcon />
-            </IconButton>
-          }>
+          <ListItem disablePadding>
             <ListItemButton>
               <ListItemIcon>
                 <GitHubIcon />
@@ -192,6 +197,25 @@ function App() {
           <Typography>{greetMsg}</Typography>
         </Stack>
       </Box>
+      <GitHubCliDialog
+        open={cliDialogOpen}
+        phase={cliDialogPhase(phase)}
+        onAccept={() => completeGhCli(accept)}
+        onRetry={() => completeGhCli(retry)}
+      />
+      <Snackbar
+        open={completeSetupSnackbarOpen}
+        onClose={() => setCompleteSetupSnackbarOpen(false)}
+        message={`GitHub との連携が完了しました。${snackbarLogin} でログインしています。`}
+        autoHideDuration={3000}
+        color="success"
+      />
+      <Dialog open={loadError.length > 0} onClose={() => undefined}>
+        <DialogTitle>起動できません</DialogTitle>
+        <DialogContent>
+          <Typography variant="body2">{loadError}</Typography>
+        </DialogContent>
+      </Dialog>
     </Box>
   );
 }
