@@ -1,10 +1,11 @@
 import { useState } from "react";
 import {
+  Alert,
+  Box,
   Button,
   Dialog,
   DialogActions,
   DialogContent,
-  DialogTitle,
   Stack,
   TextField,
   Typography,
@@ -12,6 +13,7 @@ import {
 import { vaultSetup } from "../lib/backend";
 import { commandErrorMessage, messageFor } from "../lib/commandError";
 import CheckIcon from "@mui/icons-material/Check";
+import GitHubTokenRequiredScopes from "../components/settings/GitHubTokenRequiredScopes";
 
 type VaultSetupDialogProps = {
   open: boolean;
@@ -38,6 +40,7 @@ const VaultSetupDialog = ({ open, onCompleted }: VaultSetupDialogProps) => {
       setPassword("");
       setConfirmPassword("");
       setToken("");
+      setCurrentStep('welcome-token');
       onCompleted();
     } catch (caught) {
       setError(commandErrorMessage(caught));
@@ -63,7 +66,7 @@ const VaultSetupDialog = ({ open, onCompleted }: VaultSetupDialogProps) => {
           {
             currentStep === 'password' && (
               <Typography variant="body2" color="text.secondary">
-                入力いただいたトークンは、パスワードで暗号化して保存します。暗号化に使用するパスワードを入力してください。なお、このパスワードは起動時に毎度入力が必要になりますので、忘れないようにしてください。
+                入力いただいたトークンは、安全のためパスワードで暗号化して保存します。このパスワードは起動時に毎度入力が必要になりますので、忘れないようにご注意ください。
               </Typography>
             )
           }
@@ -80,33 +83,44 @@ const VaultSetupDialog = ({ open, onCompleted }: VaultSetupDialogProps) => {
         >
           {
             currentStep === 'welcome-token' && (
-              <TextField
-                label="GitHub トークン"
-                type="password"
-                value={token}
-                autoComplete="off"
-                onChange={(event) => setToken(event.target.value)}
-              />
+              <>
+                <TextField
+                  label="GitHub トークン"
+                  type="password"
+                  value={token}
+                  autoComplete="off"
+                  onChange={(event) => setToken(event.target.value)}
+                />
+                <GitHubTokenRequiredScopes />
+              </>
             )
           }
           {
             currentStep === 'password' && (
               <>
-                <TextField
-                  label="パスワード"
-                  type="password"
-                  value={password}
-                  autoFocus
-                  autoComplete="new-password"
-                  onChange={(event) => setPassword(event.target.value)}
-                />
-                <TextField
-                  label="パスワード（確認）"
-                  type="password"
-                  value={confirmPassword}
-                  autoComplete="new-password"
-                  onChange={(event) => setConfirmPassword(event.target.value)}
-                />
+                <Box sx={{ display: 'flex', gap: 1 }}>
+                  <TextField
+                    label="パスワード"
+                    type="password"
+                    value={password}
+                    autoFocus
+                    autoComplete="new-password"
+                    onChange={(event) => setPassword(event.target.value)}
+                  />
+                  <TextField
+                    label="パスワード（確認）"
+                    type="password"
+                    value={confirmPassword}
+                    autoComplete="new-password"
+                    onChange={(event) => setConfirmPassword(event.target.value)}
+                  />
+                </Box>
+                <Alert variant="outlined" severity="warning">
+                  <Typography variant="body2">
+                    パスワードは8文字以上で設定してください。<br />
+                    万が一パスワードを忘れてしまった場合は、初期化・再設定が必要になりますのでご注意ください。
+                  </Typography>
+                </Alert>
               </>
             )
           }
@@ -121,15 +135,24 @@ const VaultSetupDialog = ({ open, onCompleted }: VaultSetupDialogProps) => {
                 次へ
               </Button>
             ) : (
-              <Button 
-              onClick={() => void onSubmit()} 
-              variant="contained" 
-              startIcon={<CheckIcon />}
-              disabled={submitting}
-              loading={submitting}
-              >
-                完了
-              </Button>
+              <>
+                <Button
+                  onClick={() => setCurrentStep('welcome-token')}
+                  variant="outlined"
+                  disabled={submitting}
+                >
+                  戻る
+                </Button>
+                <Button
+                  onClick={() => void onSubmit()}
+                  variant="contained"
+                  startIcon={<CheckIcon />}
+                  disabled={submitting}
+                  loading={submitting}
+                >
+                  完了
+                </Button>
+              </>
             )}
           </DialogActions>
         </Stack>

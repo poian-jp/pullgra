@@ -7,7 +7,7 @@ const messages: Record<string, string> = {
   vault_locked: "パスワードを確認してください",
   account_not_found: "トークンが登録されていません",
   github_unauthorized: "GitHub トークンが正しくありません",
-  github_request_failed: "GitHub との通信に失敗しました",
+  github_request_failed: "GitHub との通信に失敗しました。トークンに問題がないか確認してください",
   provider_not_implemented: "このサービスにはまだ対応していません",
   invalid_request: "入力内容を確認してください",
   saved: "保存しました",

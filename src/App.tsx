@@ -9,7 +9,6 @@ import {
   Dialog,
   DialogContent,
   DialogTitle,
-  Divider,
   Drawer,
   IconButton,
   LinearProgress,
@@ -19,6 +18,7 @@ import {
   ListItemIcon,
   ListItemText,
   ListSubheader,
+  Snackbar,
   Stack,
   Tab,
   Tabs,
@@ -29,7 +29,6 @@ import {
 } from "@mui/material";
 import WindowHeaderControlls from "./components/common/WindowHeaderControlls";
 import WindowDragOverlay from "./components/common/WindowDragOverlay";
-import SettingsIcon from "@mui/icons-material/Settings";
 import RefreshIcon from "@mui/icons-material/Refresh";
 import GitHubIcon from "@mui/icons-material/GitHub";
 import StarBorderIcon from "@mui/icons-material/StarBorder";
@@ -37,19 +36,34 @@ import StarIcon from "@mui/icons-material/Star";
 import { useVault } from "./hooks/useVault";
 import VaultSetupDialog from "./modals/VaultSetupDialog";
 import VaultUnlockDialog from "./modals/VaultUnlockDialog";
-import AccountSettingsDialog from "./modals/AccountSettingsDialog";
+import { AccountCircle } from "@mui/icons-material";
+import UserSettingsPopover from "./components/settings/UserSettingsPopover";
 
 function App() {
   const [greetMsg, setGreetMsg] = useState("");
   const [name, setName] = useState("");
-  const { status, loadError, githubLogin, settingsOpen, setSettingsOpen, refresh } = useVault();
+  const { status, loadError, githubLogin, refresh } = useVault();
   const [appBar, setAppBar] = useState<HTMLElement | null>(null);
   const setupOpen = status !== null && !status.initialized && loadError.length === 0;
   const unlockOpen = status !== null && status.initialized && !status.unlocked && loadError.length === 0;
+  const [userSettingsPopoverAnchorEl, setUserSettingsPopoverAnchorEl] = useState<HTMLElement | null>(null);
+  const [completeSetupSnackbarOpen, setCompleteSetupSnackbarOpen] = useState(false);
+
+  const userSettingsPopoverOpen = Boolean(userSettingsPopoverAnchorEl);
+  const handleUserSettingsPopoverOpen = (event: React.MouseEvent<HTMLElement>) => {
+    setUserSettingsPopoverAnchorEl(event.currentTarget);
+  };
+  const handleUserSettingsPopoverClose = () => {
+    setUserSettingsPopoverAnchorEl(null);
+  };
 
   async function greet() {
     // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
     setGreetMsg(await invoke("greet", { name }));
+  }
+
+  async function showCompleteSetupSnackbar() {
+    setCompleteSetupSnackbarOpen(true);
   }
 
   const drawerWidth = 240;
@@ -99,24 +113,24 @@ function App() {
             </Tabs>
           </Box>
           <Box sx={{ display: 'flex', alignItems: 'center' }}>
-            <Box sx={{ display: 'flex', alignItems: 'end', flexDirection: 'column' }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', mr: 1 }}>
               <img src="/pullgra-logo-white.webp" height={16} />
-              {githubLogin ? (
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                  <GitHubIcon sx={{ fontSize: 14 }} />
-                  <Typography variant="body2">{githubLogin}</Typography>
-                </Box>
-              ) : null}
             </Box>
-            <Divider orientation="vertical" flexItem sx={{ mx: 1 }} />
-            <Tooltip title="設定">
+            <Tooltip title="ユーザー">
               <IconButton
                 disabled={!status?.unlocked}
-                onClick={() => setSettingsOpen(true)}
+                onClick={handleUserSettingsPopoverOpen}
               >
-                <SettingsIcon />
+                <AccountCircle />
               </IconButton>
             </Tooltip>
+            <UserSettingsPopover
+              open={userSettingsPopoverOpen}
+              onClose={handleUserSettingsPopoverClose}
+              anchorEl={userSettingsPopoverAnchorEl}
+              githubLogin={githubLogin}
+              onUpdated={() => void refresh()}
+            />
             <WindowHeaderControlls />
           </Box>
         </Toolbar>
@@ -131,40 +145,10 @@ function App() {
       >
         <Toolbar />
         <List
-          disablePadding
+          sx={{ mt: 1}}
           dense
-          subheader={
-            <ListSubheader>
-              <strong>お気に入り</strong>
-            </ListSubheader>
-          }>
-          <ListItem disablePadding secondaryAction={
-            <IconButton>
-              <StarIcon color="warning" />
-            </IconButton>
-          }>
-            <ListItemButton>
-              <ListItemIcon>
-                <GitHubIcon />
-              </ListItemIcon>
-              <ListItemText primary="team/repo1" />
-            </ListItemButton>
-          </ListItem>
-        </List>
-        <List
-          disablePadding
-          dense
-          subheader={
-            <ListSubheader>
-              <strong>一覧</strong>
-            </ListSubheader>
-          }
         >
-          <ListItem disablePadding secondaryAction={
-            <IconButton>
-              <StarIcon color="warning" />
-            </IconButton>
-          }>
+          <ListItem disablePadding>
             <ListItemButton>
               <ListItemIcon>
                 <Badge color="primary" badgeContent={10}>
@@ -174,11 +158,7 @@ function App() {
               <ListItemText primary="team/repo1" />
             </ListItemButton>
           </ListItem>
-          <ListItem disablePadding secondaryAction={
-            <IconButton>
-              <StarBorderIcon />
-            </IconButton>
-          }>
+          <ListItem disablePadding>
             <ListItemButton>
               <ListItemIcon>
                 <GitHubIcon />
@@ -210,22 +190,16 @@ function App() {
           <Typography>{greetMsg}</Typography>
         </Stack>
       </Box>
-      <VaultSetupDialog open={setupOpen} onCompleted={() => void refresh()} />
-      <VaultUnlockDialog open={unlockOpen} onUnlocked={() => void refresh()} />
-      <AccountSettingsDialog
-        open={settingsOpen}
-        login={githubLogin ?? ""}
-        onClose={() => setSettingsOpen(false)}
-        onChanged={() => void refresh()}
-        onLocked={() => {
-          setSettingsOpen(false);
-          void refresh();
-        }}
-        onDeleted={() => {
-          setSettingsOpen(false);
-          void refresh();
-        }}
+      <VaultSetupDialog open={setupOpen} onCompleted={() => {void refresh(); showCompleteSetupSnackbar();}} />
+      <Snackbar
+        open={completeSetupSnackbarOpen}
+        onClose={() => setCompleteSetupSnackbarOpen(false)}
+        message={`GitHub との連携が完了しました。${githubLogin} でログインしています。`}
+        autoHideDuration={3000}
+        color="success"
       />
+
+      <VaultUnlockDialog open={unlockOpen} onUnlocked={() => void refresh()} />
       <Dialog open={loadError.length > 0} onClose={() => undefined}>
         <DialogTitle>起動できません</DialogTitle>
         <DialogContent>

@@ -5,7 +5,6 @@ import { commandErrorMessage } from "../lib/commandError";
 export function useVault() {
   const [status, setStatus] = useState<VaultStatus | null>(null);
   const [loadError, setLoadError] = useState("");
-  const [settingsOpen, setSettingsOpen] = useState(false);
 
   const refresh = useCallback(async () => {
     try {
@@ -29,8 +28,6 @@ export function useVault() {
     status,
     loadError,
     githubLogin,
-    settingsOpen,
-    setSettingsOpen,
     refresh,
   };
 }
