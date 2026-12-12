@@ -2,17 +2,6 @@ import { invoke } from "@tauri-apps/api/core";
 
 export type ProviderKind = "github" | "gitlab";
 
-export type AccountSummary = {
-  provider: ProviderKind;
-  login: string;
-};
-
-export type VaultStatus = {
-  initialized: boolean;
-  unlocked: boolean;
-  accounts: AccountSummary[];
-};
-
 export type PullRequest = {
   repository: string;
   number: number;
@@ -30,28 +19,16 @@ export type PullRequest = {
   requested_teams: string[];
 };
 
-export function vaultStatus(): Promise<VaultStatus> {
-  return invoke("vault_status");
+export function ghConsentStatus(): Promise<boolean> {
+  return invoke("gh_consent_status");
 }
 
-export function vaultSetup(password: string, token: string): Promise<AccountSummary> {
-  return invoke("vault_setup", { password, token });
+export function acceptGhConsent(): Promise<void> {
+  return invoke("accept_gh_consent");
 }
 
-export function vaultUnlock(password: string): Promise<VaultStatus> {
-  return invoke("vault_unlock", { password });
-}
-
-export function vaultLock(): Promise<void> {
-  return invoke("vault_lock");
-}
-
-export function saveAccount(provider: ProviderKind, token: string): Promise<AccountSummary> {
-  return invoke("save_account", { provider, token });
-}
-
-export function deleteAccount(provider: ProviderKind): Promise<void> {
-  return invoke("delete_account", { provider });
+export function githubLogin(): Promise<string> {
+  return invoke("github_login");
 }
 
 export function listAuthoredPullRequests(provider: ProviderKind): Promise<PullRequest[]> {

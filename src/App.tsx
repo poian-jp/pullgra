@@ -17,7 +17,6 @@ import {
   ListItemButton,
   ListItemIcon,
   ListItemText,
-  ListSubheader,
   Snackbar,
   Stack,
   Tab,
@@ -31,21 +30,25 @@ import WindowHeaderControlls from "./components/common/WindowHeaderControlls";
 import WindowDragOverlay from "./components/common/WindowDragOverlay";
 import RefreshIcon from "@mui/icons-material/Refresh";
 import GitHubIcon from "@mui/icons-material/GitHub";
-import StarBorderIcon from "@mui/icons-material/StarBorder";
-import StarIcon from "@mui/icons-material/Star";
-import { useVault } from "./hooks/useVault";
-import VaultSetupDialog from "./modals/VaultSetupDialog";
-import VaultUnlockDialog from "./modals/VaultUnlockDialog";
+import { useGitHubCli, type GitHubCliPhase } from "./hooks/useGitHubCli";
+import GitHubCliDialog, { type GitHubCliDialogPhase } from "./modals/GitHubCliDialog";
 import { AccountCircle } from "@mui/icons-material";
 import UserSettingsPopover from "./components/settings/UserSettingsPopover";
+
+function cliDialogPhase(phase: GitHubCliPhase): GitHubCliDialogPhase {
+  if (phase === "missing" || phase === "logged_out") {
+    return phase;
+  }
+  return "consent";
+}
 
 function App() {
   const [greetMsg, setGreetMsg] = useState("");
   const [name, setName] = useState("");
-  const { status, loadError, githubLogin, refresh } = useVault();
+  const { phase, login, loadError, accept, retry } = useGitHubCli();
   const [appBar, setAppBar] = useState<HTMLElement | null>(null);
-  const setupOpen = status !== null && !status.initialized && loadError.length === 0;
-  const unlockOpen = status !== null && status.initialized && !status.unlocked && loadError.length === 0;
+  const [snackbarLogin, setSnackbarLogin] = useState("");
+  const cliDialogOpen = phase === "consent" || phase === "missing" || phase === "logged_out";
   const [userSettingsPopoverAnchorEl, setUserSettingsPopoverAnchorEl] = useState<HTMLElement | null>(null);
   const [completeSetupSnackbarOpen, setCompleteSetupSnackbarOpen] = useState(false);
 
@@ -62,8 +65,13 @@ function App() {
     setGreetMsg(await invoke("greet", { name }));
   }
 
-  async function showCompleteSetupSnackbar() {
-    setCompleteSetupSnackbarOpen(true);
+  async function completeGhCli(action: () => Promise<string | undefined>) {
+    const next = await action();
+    if (next) {
+      setSnackbarLogin(next);
+      setCompleteSetupSnackbarOpen(true);
+    }
+    return next;
   }
 
   const drawerWidth = 240;
@@ -118,7 +126,7 @@ function App() {
             </Box>
             <Tooltip title="ユーザー">
               <IconButton
-                disabled={!status?.unlocked}
+                disabled={!login}
                 onClick={handleUserSettingsPopoverOpen}
               >
                 <AccountCircle />
@@ -128,8 +136,7 @@ function App() {
               open={userSettingsPopoverOpen}
               onClose={handleUserSettingsPopoverClose}
               anchorEl={userSettingsPopoverAnchorEl}
-              githubLogin={githubLogin}
-              onUpdated={() => void refresh()}
+              githubLogin={login}
             />
             <WindowHeaderControlls />
           </Box>
@@ -190,16 +197,19 @@ function App() {
           <Typography>{greetMsg}</Typography>
         </Stack>
       </Box>
-      <VaultSetupDialog open={setupOpen} onCompleted={() => {void refresh(); showCompleteSetupSnackbar();}} />
+      <GitHubCliDialog
+        open={cliDialogOpen}
+        phase={cliDialogPhase(phase)}
+        onAccept={() => completeGhCli(accept)}
+        onRetry={() => completeGhCli(retry)}
+      />
       <Snackbar
         open={completeSetupSnackbarOpen}
         onClose={() => setCompleteSetupSnackbarOpen(false)}
-        message={`GitHub との連携が完了しました。${githubLogin} でログインしています。`}
+        message={`GitHub との連携が完了しました。${snackbarLogin} でログインしています。`}
         autoHideDuration={3000}
         color="success"
       />
-
-      <VaultUnlockDialog open={unlockOpen} onUnlocked={() => void refresh()} />
       <Dialog open={loadError.length > 0} onClose={() => undefined}>
         <DialogTitle>起動できません</DialogTitle>
         <DialogContent>
