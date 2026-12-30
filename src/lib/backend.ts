@@ -19,6 +19,17 @@ export type PullRequest = {
   requested_teams: string[];
 };
 
+export type Team = {
+  slug: string;
+  name: string;
+};
+
+export type ReviewTargets = {
+  user: string;
+  teams: Team[];
+  teams_available: boolean;
+};
+
 export function ghConsentStatus(): Promise<boolean> {
   return invoke("gh_consent_status");
 }
@@ -37,4 +48,8 @@ export function listAuthoredPullRequests(provider: ProviderKind): Promise<PullRe
 
 export function listReviewPullRequests(provider: ProviderKind): Promise<PullRequest[]> {
   return invoke("list_review_pull_requests", { provider });
+}
+
+export function listReviewTargets(provider: ProviderKind): Promise<ReviewTargets> {
+  return invoke("list_review_targets", { provider });
 }

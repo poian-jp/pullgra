@@ -1,6 +1,6 @@
 use tauri::AppHandle;
 
-use crate::domain::{ProviderKind, PullRequest};
+use crate::domain::{ProviderKind, PullRequest, ReviewTargets};
 use crate::error::{AppError, CommandError};
 use crate::infrastructure::github;
 use crate::infrastructure::tauri_store::TauriStore;
@@ -23,6 +23,15 @@ pub async fn list_review_pull_requests(
 ) -> Result<Vec<PullRequest>, CommandError> {
     ensure_github(&app, provider)?;
     run_blocking(github::list_review_pull_requests).await
+}
+
+#[tauri::command]
+pub async fn list_review_targets(
+    app: AppHandle,
+    provider: ProviderKind,
+) -> Result<ReviewTargets, CommandError> {
+    ensure_github(&app, provider)?;
+    run_blocking(github::list_review_targets).await
 }
 
 fn ensure_github(app: &AppHandle, provider: ProviderKind) -> Result<(), CommandError> {

@@ -4,7 +4,9 @@ mod error;
 mod infrastructure;
 
 use commands::github_cli::{accept_gh_consent, gh_consent_status, github_login};
-use commands::pull_requests::{list_authored_pull_requests, list_review_pull_requests};
+use commands::pull_requests::{
+    list_authored_pull_requests, list_review_pull_requests, list_review_targets,
+};
 
 #[tauri::command]
 fn greet(name: &str) -> String {
@@ -23,6 +25,7 @@ pub fn run() {
             github_login,
             list_authored_pull_requests,
             list_review_pull_requests,
+            list_review_targets,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

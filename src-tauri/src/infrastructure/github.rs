@@ -5,7 +5,7 @@ use std::process::{Command, Stdio};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::domain::PullRequest;
+use crate::domain::{PullRequest, ReviewTargets, Team};
 use crate::error::AppError;
 
 const AUTHORED_SEARCH: &str = "is:open is:pr author:@me";
@@ -13,6 +13,23 @@ const REVIEW_REQUESTED_SEARCH: &str = "is:open is:pr review-requested:@me";
 const MAX_PAGES: usize = 50;
 
 const VIEWER_QUERY: &str = "query { viewer { login } }";
+
+const TEAMS_QUERY: &str = r#"
+query($logins: [String!]!) {
+  viewer {
+    organizations(first: 100) {
+      nodes {
+        teams(first: 100, userLogins: $logins) {
+          nodes {
+            combinedSlug
+            name
+          }
+        }
+      }
+    }
+  }
+}
+"#;
 
 const SEARCH_QUERY: &str = r#"
 query($searchQuery: String!, $cursor: String) {
@@ -62,6 +79,29 @@ pub fn list_authored_pull_requests() -> Result<Vec<PullRequest>, AppError> {
 
 pub fn list_review_pull_requests() -> Result<Vec<PullRequest>, AppError> {
     search_all(REVIEW_REQUESTED_SEARCH)
+}
+
+/// Loads the viewer login and belonging teams. Team fetch failure still returns
+/// the user so personal review requests can be filtered.
+pub fn list_review_targets() -> Result<ReviewTargets, AppError> {
+    let user = viewer_login()?;
+    match fetch_viewer_teams(&user) {
+        Ok(teams) => Ok(ReviewTargets {
+            user,
+            teams,
+            teams_available: true,
+        }),
+        Err(_) => Ok(ReviewTargets {
+            user,
+            teams: Vec::new(),
+            teams_available: false,
+        }),
+    }
+}
+
+fn fetch_viewer_teams(login: &str) -> Result<Vec<Team>, AppError> {
+    let data = graphql(TEAMS_QUERY, json!({ "logins": [login] }))?;
+    parse_teams_data(&data)
 }
 
 fn search_all(query: &str) -> Result<Vec<PullRequest>, AppError> {
@@ -194,6 +234,50 @@ fn parse_search_data(data: &Value) -> Result<SearchPage, AppError> {
         has_next_page: parsed.search.page_info.has_next_page,
         end_cursor: parsed.search.page_info.end_cursor,
     })
+}
+
+fn parse_teams_data(data: &Value) -> Result<Vec<Team>, AppError> {
+    let parsed: TeamsData =
+        serde_json::from_value(data.clone()).map_err(|_| AppError::GithubRequestFailed)?;
+    let mut teams = Vec::new();
+    for organization in parsed.viewer.organizations.nodes.into_iter().flatten() {
+        for team in organization.teams.nodes.into_iter().flatten() {
+            let Some(slug) = nonempty(team.combined_slug) else {
+                continue;
+            };
+            teams.push(Team {
+                slug,
+                name: team.name.unwrap_or_default(),
+            });
+        }
+    }
+    Ok(teams)
+}
+
+#[derive(Debug, Deserialize)]
+struct TeamsData {
+    viewer: TeamsViewer,
+}
+
+#[derive(Debug, Deserialize)]
+struct TeamsViewer {
+    #[serde(default)]
+    organizations: Connection<TeamsOrganization>,
+}
+
+#[derive(Debug, Deserialize)]
+struct TeamsOrganization {
+    #[serde(default)]
+    teams: Connection<TeamNode>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct TeamNode {
+    #[serde(default)]
+    combined_slug: Option<String>,
+    #[serde(default)]
+    name: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -431,6 +515,51 @@ mod tests {
         assert_eq!(pull_request.waiting_reviewers, vec!["erin", "eng"]);
         assert_eq!(pull_request.requested_users, vec!["erin"]);
         assert_eq!(pull_request.requested_teams, vec!["team/eng"]);
+    }
+
+    #[test]
+    fn parse_teams_keeps_combined_slugs_and_skips_empty_nodes() {
+        let data = serde_json::json!({
+            "viewer": {
+                "organizations": {
+                    "nodes": [
+                        {
+                            "teams": {
+                                "nodes": [
+                                    { "combinedSlug": "acme/eng", "name": "Engineering" },
+                                    { "combinedSlug": "", "name": "Empty" },
+                                    { "combinedSlug": null, "name": "Missing" },
+                                    null
+                                ]
+                            }
+                        },
+                        null,
+                        {
+                            "teams": {
+                                "nodes": [
+                                    { "combinedSlug": "acme/design", "name": "Design" }
+                                ]
+                            }
+                        }
+                    ]
+                }
+            }
+        });
+
+        let teams = parse_teams_data(&data).unwrap();
+        assert_eq!(
+            teams,
+            vec![
+                Team {
+                    slug: "acme/eng".to_string(),
+                    name: "Engineering".to_string(),
+                },
+                Team {
+                    slug: "acme/design".to_string(),
+                    name: "Design".to_string(),
+                },
+            ]
+        );
     }
 
     #[test]
