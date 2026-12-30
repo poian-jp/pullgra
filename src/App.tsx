@@ -20,10 +20,14 @@ import WindowDragOverlay from "./components/common/WindowDragOverlay";
 import RefreshIcon from "@mui/icons-material/Refresh";
 import { useGitHubCli, type GitHubCliPhase } from "./hooks/useGitHubCli";
 import { useAuthoredPullRequests } from "./hooks/useAuthoredPullRequests";
+import { useReviewPullRequests } from "./hooks/useReviewPullRequests";
+import { useReviewTargets } from "./hooks/useReviewTargets";
+import { useExcludedReviewTargets } from "./hooks/useExcludedReviewTargets";
 import GitHubCliDialog, { type GitHubCliDialogPhase } from "./modals/GitHubCliDialog";
 import { AccountCircle } from "@mui/icons-material";
 import UserSettingsPopover from "./components/settings/UserSettingsPopover";
 import { MyRequestsScreen } from "./components/myRequests/MyRequestsScreen";
+import { ReviewRequestsScreen } from "./components/reviewRequests/ReviewRequestsScreen";
 
 type AppTab = "my" | "requests";
 
@@ -37,8 +41,28 @@ function cliDialogPhase(phase: GitHubCliPhase): GitHubCliDialogPhase {
 function App() {
   const { phase, login, loadError, accept, retry } = useGitHubCli();
   const githubReady = phase === "ready";
-  const { pullRequests, loading, error, settled, reload } = useAuthoredPullRequests(githubReady);
+  const {
+    pullRequests,
+    loading,
+    error,
+    settled,
+    reload,
+  } = useAuthoredPullRequests(githubReady);
+  const {
+    pullRequests: reviewPullRequests,
+    loading: reviewLoading,
+    error: reviewError,
+    settled: reviewSettled,
+    reload: reloadReviewPullRequests,
+  } = useReviewPullRequests(githubReady);
+  const {
+    reviewTargets,
+    loading: reviewTargetsLoading,
+    reload: reloadReviewTargets,
+  } = useReviewTargets(githubReady);
+  const { excludedIds, setSelectedTargetIds } = useExcludedReviewTargets();
   const [tab, setTab] = useState<AppTab>("my");
+  const activeLoading = tab === "my" ? loading : reviewLoading || reviewTargetsLoading;
   const [appBar, setAppBar] = useState<HTMLElement | null>(null);
   const [snackbarLogin, setSnackbarLogin] = useState("");
   const cliDialogOpen = phase === "consent" || phase === "missing" || phase === "logged_out";
@@ -83,7 +107,7 @@ function App() {
         elevation={0}
       >
         <LinearProgress
-          sx={{ height: 3, visibility: loading ? "visible" : "hidden" }}
+          sx={{ height: 3, visibility: activeLoading ? "visible" : "hidden" }}
           color="inherit"
         />
         <Toolbar
@@ -104,7 +128,12 @@ function App() {
               <IconButton
                 disabled={!githubReady}
                 onClick={() => {
-                  void reload();
+                  if (tab === "my") {
+                    void reload();
+                    return;
+                  }
+                  void reloadReviewPullRequests();
+                  void reloadReviewTargets();
                 }}
               >
                 <RefreshIcon />
@@ -154,14 +183,24 @@ function App() {
           settled={settled}
         />
       </Box>
-      {tab === "requests" ? (
-        <Box component="main" sx={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column" }}>
-          <Toolbar />
-          <Box sx={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", px: 3 }}>
-            <Typography color="text.secondary">レビュー依頼は準備中です</Typography>
-          </Box>
-        </Box>
-      ) : null}
+      <Box
+        sx={{
+          display: tab === "requests" ? "flex" : "none",
+          flex: 1,
+          minWidth: 0,
+          minHeight: 0,
+        }}
+      >
+        <ReviewRequestsScreen
+          pullRequests={reviewPullRequests}
+          reviewTargets={reviewTargets}
+          excludedTargetIds={excludedIds}
+          onSelectedTargetIdsChange={setSelectedTargetIds}
+          loading={reviewLoading}
+          error={reviewError}
+          settled={reviewSettled}
+        />
+      </Box>
       <GitHubCliDialog
         open={cliDialogOpen}
         phase={cliDialogPhase(phase)}
