@@ -9,9 +9,7 @@ use crate::domain::PullRequest;
 use crate::error::AppError;
 
 const AUTHORED_SEARCH: &str = "is:open is:pr author:@me";
-/// `reviewed-by` does not include a pending review request, so the review list is the union of both searches.
 const REVIEW_REQUESTED_SEARCH: &str = "is:open is:pr review-requested:@me";
-const REVIEWED_BY_SEARCH: &str = "is:open is:pr reviewed-by:@me";
 const MAX_PAGES: usize = 50;
 
 const VIEWER_QUERY: &str = "query { viewer { login } }";
@@ -63,9 +61,7 @@ pub fn list_authored_pull_requests() -> Result<Vec<PullRequest>, AppError> {
 }
 
 pub fn list_review_pull_requests() -> Result<Vec<PullRequest>, AppError> {
-    let requested = search_all(REVIEW_REQUESTED_SEARCH)?;
-    let reviewed = search_all(REVIEWED_BY_SEARCH)?;
-    Ok(merge_pull_requests(requested, reviewed))
+    search_all(REVIEW_REQUESTED_SEARCH)
 }
 
 fn search_all(query: &str) -> Result<Vec<PullRequest>, AppError> {
@@ -198,17 +194,6 @@ fn parse_search_data(data: &Value) -> Result<SearchPage, AppError> {
         has_next_page: parsed.search.page_info.has_next_page,
         end_cursor: parsed.search.page_info.end_cursor,
     })
-}
-
-fn merge_pull_requests(primary: Vec<PullRequest>, secondary: Vec<PullRequest>) -> Vec<PullRequest> {
-    let mut seen = HashSet::new();
-    let mut merged = Vec::with_capacity(primary.len() + secondary.len());
-    for pull_request in primary.into_iter().chain(secondary) {
-        if seen.insert((pull_request.repository.clone(), pull_request.number)) {
-            merged.push(pull_request);
-        }
-    }
-    merged
 }
 
 #[derive(Debug, Deserialize)]
@@ -391,23 +376,9 @@ fn nonempty(value: Option<String>) -> Option<String> {
 mod tests {
     use super::*;
 
-    fn sample(repository: &str, number: u64, title: &str) -> PullRequest {
-        PullRequest {
-            repository: repository.to_string(),
-            number,
-            title: title.to_string(),
-            url: format!("https://github.com/{repository}/pull/{number}"),
-            is_draft: false,
-            author: "octocat".to_string(),
-            head_ref_name: "feature".to_string(),
-            base_ref_name: "main".to_string(),
-            approvers: Vec::new(),
-            commenters: Vec::new(),
-            changes_requested: Vec::new(),
-            waiting_reviewers: Vec::new(),
-            requested_users: Vec::new(),
-            requested_teams: Vec::new(),
-        }
+    #[test]
+    fn review_search_matches_pending_requests_only() {
+        assert_eq!(REVIEW_REQUESTED_SEARCH, "is:open is:pr review-requested:@me");
     }
 
     #[test]
@@ -460,19 +431,6 @@ mod tests {
         assert_eq!(pull_request.waiting_reviewers, vec!["erin", "eng"]);
         assert_eq!(pull_request.requested_users, vec!["erin"]);
         assert_eq!(pull_request.requested_teams, vec!["team/eng"]);
-    }
-
-    #[test]
-    fn merge_keeps_the_first_pull_request_when_ids_match() {
-        let requested = vec![sample("team/repo", 1, "requested")];
-        let reviewed = vec![
-            sample("team/repo", 1, "reviewed duplicate"),
-            sample("team/repo", 2, "reviewed only"),
-        ];
-        let merged = merge_pull_requests(requested, reviewed);
-        assert_eq!(merged.len(), 2);
-        assert_eq!(merged[0].title, "requested");
-        assert_eq!(merged[1].number, 2);
     }
 
     #[test]
